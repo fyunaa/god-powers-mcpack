@@ -1,0 +1,17 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "God Powers",
+    "description": "Max swiftness, one-hit fists, and other godlike powers.",
+    "uuid": "7f3c5d92-1a4e-4b6a-9c2d-8e5f1b7a3c40",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 20, 0]
+  },
+  "modules": [
+    {
+      "type": "data",
+      "uuid": "b2e6a8d1-4c7f-4e3a-8b5d-2f9c6a1e7d83",
+      "version": [1, 0, 0]
+    }
+  ]
+}
