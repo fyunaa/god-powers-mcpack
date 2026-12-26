@@ -263,11 +263,31 @@ function openSpeedMenu(player) {
   });
 }
 
+const lastUseTick = new Map();
+
+function handleCrystalUse(player) {
+  if (!player || !player.isValid) {
+    return;
+  }
+  const now = system.currentTick;
+  const last = lastUseTick.get(player.id);
+  if (last !== undefined && now - last < 5) {
+    return;
+  }
+  lastUseTick.set(player.id, now);
+  system.run(() => openMainMenu(player));
+}
+
 system.beforeEvents.startup.subscribe((init) => {
   init.itemComponentRegistry.registerCustomComponent("godpowers:power_menu", {
     onUse: (event) => {
-      const player = event.source;
-      system.run(() => openMainMenu(player));
+      handleCrystalUse(event.source);
+    },
+    onUseOn: (event) => {
+      const source = event.source;
+      if (source && source.typeId === "minecraft:player") {
+        handleCrystalUse(source);
+      }
     },
   });
 });
