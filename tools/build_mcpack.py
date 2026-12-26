@@ -91,6 +91,92 @@ def crystal_icon(size):
     return pixels
 
 
+def read_png_rgba(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a png")
+
+    pos = 8
+    width = height = bit_depth = color_type = None
+    idat = b""
+    while pos < len(data):
+        (length,) = struct.unpack(">I", data[pos : pos + 4])
+        tag = data[pos + 4 : pos + 8]
+        chunk_data = data[pos + 8 : pos + 8 + length]
+        pos += 12 + length
+        if tag == b"IHDR":
+            width, height, bit_depth, color_type = struct.unpack(">IIBB", chunk_data[:10])
+        elif tag == b"IDAT":
+            idat += chunk_data
+        elif tag == b"IEND":
+            break
+
+    if bit_depth != 8 or color_type not in (2, 6):
+        raise ValueError("unsupported png format")
+
+    bpp = 4 if color_type == 6 else 3
+    stride = width * bpp
+    raw = zlib.decompress(idat)
+
+    rows = []
+    prev = bytearray(stride)
+    p = 0
+    for _ in range(height):
+        ftype = raw[p]
+        p += 1
+        line = bytearray(raw[p : p + stride])
+        p += stride
+        if ftype == 1:
+            for i in range(bpp, stride):
+                line[i] = (line[i] + line[i - bpp]) & 255
+        elif ftype == 2:
+            for i in range(stride):
+                line[i] = (line[i] + prev[i]) & 255
+        elif ftype == 3:
+            for i in range(stride):
+                a = line[i - bpp] if i >= bpp else 0
+                line[i] = (line[i] + ((a + prev[i]) >> 1)) & 255
+        elif ftype == 4:
+            for i in range(stride):
+                a = line[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                c = prev[i - bpp] if i >= bpp else 0
+                pa = abs(b - c)
+                pb = abs(a - c)
+                pc = abs(a + b - 2 * c)
+                if pa <= pb and pa <= pc:
+                    pr = a
+                elif pb <= pc:
+                    pr = b
+                else:
+                    pr = c
+                line[i] = (line[i] + pr) & 255
+        rows.append(line)
+        prev = line
+
+    pixels = []
+    for y in range(height):
+        row = []
+        for x in range(width):
+            i = x * bpp
+            if bpp == 4:
+                row.append(tuple(rows[y][i : i + 4]))
+            else:
+                row.append((rows[y][i], rows[y][i + 1], rows[y][i + 2], 255))
+        pixels.append(row)
+    return width, height, pixels
+
+
+def herobrine_texture():
+    # Start from the classic Steve skin and paint the eyes solid white
+    width, height, pixels = read_png_rgba("tools/assets/steve.png")
+    if width >= 16 and height >= 16:
+        for ex in (9, 10, 13, 14):
+            pixels[12][ex] = (255, 255, 255, 255)
+    return png_bytes(width, height, pixels)
+
+
 def pack_icon(size=64):
     pixels = blank(size, size)
     top = (30, 27, 75)
@@ -130,10 +216,18 @@ def main():
     bp_name = os.path.basename(BP_DIR)
     rp_name = os.path.basename(RP_DIR)
 
+    try:
+        herobrine_png = herobrine_texture()
+    except Exception as err:  # keep building even if the base skin cannot be edited
+        print("warning: could not edit steve.png:", err)
+        with open("tools/assets/steve.png", "rb") as f:
+            herobrine_png = f.read()
+
     generated = {
         bp_name + "/pack_icon.png": png_bytes(64, 64, pack_icon(64)),
         rp_name + "/pack_icon.png": png_bytes(64, 64, pack_icon(64)),
         rp_name + "/textures/items/power_crystal.png": png_bytes(16, 16, crystal_icon(16)),
+        rp_name + "/textures/entity/herobrine.png": herobrine_png,
     }
 
     with zipfile.ZipFile(OUT_FILE, "w", zipfile.ZIP_DEFLATED) as z:

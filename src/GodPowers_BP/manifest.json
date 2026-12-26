@@ -2,29 +2,29 @@
   "format_version": 2,
   "header": {
     "name": "God Powers",
-    "description": "Godlike powers with a Power Crystal menu: toggle speed, one-hit fists, invincibility and more.",
+    "description": "Godlike powers with a Power Crystal menu, plus a Herobrine you can talk to.",
     "uuid": "7f3c5d92-1a4e-4b6a-9c2d-8e5f1b7a3c40",
-    "version": [1, 1, 0],
+    "version": [1, 2, 0],
     "min_engine_version": [1, 21, 90]
   },
   "modules": [
     {
       "type": "data",
       "uuid": "b2e6a8d1-4c7f-4e3a-8b5d-2f9c6a1e7d83",
-      "version": [1, 1, 0]
+      "version": [1, 2, 0]
     },
     {
       "type": "script",
       "language": "javascript",
       "uuid": "3c9d4f21-5e7a-4b8c-9d1f-6a2b8c3e4f50",
       "entry": "scripts/main.js",
-      "version": [1, 1, 0]
+      "version": [1, 2, 0]
     }
   ],
   "dependencies": [
     {
       "uuid": "9a1b2c3d-4e5f-4a6b-8c7d-1e2f3a4b5c60",
-      "version": [1, 0, 0]
+      "version": [1, 1, 0]
     },
     {
       "module_name": "@minecraft/server",

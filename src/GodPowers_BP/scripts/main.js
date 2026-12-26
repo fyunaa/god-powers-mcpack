@@ -1,5 +1,5 @@
 import { system, world, ItemStack } from "@minecraft/server";
-import { ActionFormData } from "@minecraft/server-ui";
+import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 
 const CRYSTAL_ID = "godpowers:power_crystal";
 const STATE_KEY = "godpowers:state";
@@ -321,3 +321,430 @@ system.runInterval(() => {
     } catch (_) {}
   }
 }, 20);
+
+// ---------------------------------------------------------------------------
+// Herobrine: a talkative NPC with scripted thoughts and memory
+// ---------------------------------------------------------------------------
+
+const HEROBRINE_ID = "godpowers:herobrine";
+const HEROBRINE_MEMORY_KEY = "godpowers:memory";
+
+function pickOne(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function isNightTime() {
+  const time = world.getTimeOfDay();
+  return time >= 13000 && time < 23000;
+}
+
+function loadMemory(entity) {
+  const mem = { talks: 0, name: "", mood: "calm", notes: [] };
+  try {
+    const raw = entity.getDynamicProperty(HEROBRINE_MEMORY_KEY);
+    if (typeof raw === "string") {
+      const saved = JSON.parse(raw);
+      if (saved && typeof saved === "object") {
+        if (typeof saved.talks === "number") mem.talks = saved.talks;
+        if (typeof saved.name === "string") mem.name = saved.name;
+        if (typeof saved.mood === "string") mem.mood = saved.mood;
+        if (Array.isArray(saved.notes)) mem.notes = saved.notes.slice(0, 5);
+      }
+    }
+  } catch (_) {}
+  return mem;
+}
+
+function saveMemory(entity, mem) {
+  try {
+    entity.setDynamicProperty(HEROBRINE_MEMORY_KEY, JSON.stringify(mem));
+  } catch (_) {}
+}
+
+// Tiny safe arithmetic evaluator so Herobrine can do sums in his head
+function evaluateExpression(text) {
+  const src = text;
+  let pos = 0;
+
+  function skipSpace() {
+    while (pos < src.length && src[pos] === " ") pos++;
+  }
+
+  function parseNumber() {
+    skipSpace();
+    let start = pos;
+    while (pos < src.length && ((src[pos] >= "0" && src[pos] <= "9") || src[pos] === ".")) pos++;
+    if (start === pos) return null;
+    const value = Number(src.slice(start, pos));
+    return isFinite(value) ? value : null;
+  }
+
+  function parseFactor() {
+    skipSpace();
+    if (src[pos] === "-") {
+      pos++;
+      const value = parseFactor();
+      return value === null ? null : -value;
+    }
+    if (src[pos] === "(") {
+      pos++;
+      const value = parseSum();
+      skipSpace();
+      if (src[pos] !== ")") return null;
+      pos++;
+      return value;
+    }
+    return parseNumber();
+  }
+
+  function parseProduct() {
+    let left = parseFactor();
+    if (left === null) return null;
+    for (;;) {
+      skipSpace();
+      const op = src[pos];
+      if (op !== "*" && op !== "/") break;
+      pos++;
+      const right = parseFactor();
+      if (right === null) return null;
+      left = op === "*" ? left * right : left / right;
+    }
+    return left;
+  }
+
+  function parseSum() {
+    let left = parseProduct();
+    if (left === null) return null;
+    for (;;) {
+      skipSpace();
+      const op = src[pos];
+      if (op !== "+" && op !== "-") break;
+      pos++;
+      const right = parseProduct();
+      if (right === null) return null;
+      left = op === "+" ? left + right : left - right;
+    }
+    return left;
+  }
+
+  const result = parseSum();
+  skipSpace();
+  if (result === null || pos !== src.length) return null;
+  return result;
+}
+
+function tryAnswerMath(text) {
+  const cleaned = text
+    .replace(/what is|what's|whats|calculate|compute|equals|equal to|how much is|solve/g, " ")
+    .replace(/x/g, "*")
+    .replace(/×/g, "*")
+    .replace(/÷/g, "/")
+    .replace(/,/g, " ")
+    .trim();
+
+  if (!/[0-9]/.test(cleaned)) return null;
+  if (!/[+\-*/()]/.test(cleaned)) return null;
+  if (!/^[0-9+\-*/(). ]+$/.test(cleaned)) return null;
+
+  const value = evaluateExpression(cleaned);
+  if (value === null || !isFinite(value)) return null;
+  const rounded = Math.round(value * 1000000) / 1000000;
+  return "That is " + rounded + ".";
+}
+
+const HEROBRINE_SECRETS = [
+  "The void is not empty. It is only quiet.",
+  "I do not blink. Blinking is for people who miss things.",
+  "Somewhere, a player is mining straight down. They will regret it.",
+  "I saw a creeper apologize once. It did not end well.",
+];
+
+function herobrineThink(rawText, mem, player) {
+  const original = String(rawText || "").trim();
+  const text = original
+    .toLowerCase()
+    .replace(/[!?.,;:"']+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const who = mem.name || player.name;
+
+  if (!text) {
+    return "Speak, " + (mem.name || "mortal") + ".";
+  }
+
+  let match = text.match(/^(?:my name is|call me|i am called|i'm called) ([a-z][a-z0-9_ -]{0,19})$/);
+  if (match) {
+    const newName = original.slice(original.toLowerCase().indexOf(match[1])).trim().slice(0, 20);
+    mem.name = newName;
+    return "Noted. " + newName + ". I will remember that.";
+  }
+
+  match = text.match(/^(?:remember|note) (?:that )?(.{1,60})$/);
+  if (match) {
+    const note = original.slice(original.toLowerCase().indexOf(match[1])).trim();
+    mem.notes = mem.notes.filter((n) => n !== note);
+    mem.notes.unshift(note);
+    mem.notes = mem.notes.slice(0, 5);
+    return "It is written in my memory: " + note + ".";
+  }
+
+  if (/what do you remember|what is my name|who am i|do you remember/.test(text)) {
+    const parts = [];
+    if (mem.name) parts.push("Your name is " + mem.name);
+    for (const note of mem.notes) parts.push(note);
+    if (parts.length === 0) return "You have not told me anything worth keeping.";
+    return parts.join(". ") + ".";
+  }
+
+  const math = tryAnswerMath(text);
+  if (math) return math;
+
+  if (/^(hi|hello|hey|yo|sup|hiya|greetings)\b/.test(text)) {
+    return mem.mood === "annoyed" ? "Hm. Hello." : "Hello, " + who + ".";
+  }
+  if (/how are you/.test(text)) {
+    return "I am patient. I have been here a very long time.";
+  }
+  if (/who are you|what are you|your name/.test(text)) {
+    return "I am Herobrine. Some call me a legend. I prefer 'watcher'.";
+  }
+  if (/eye/.test(text)) {
+    return "White eyes see what yours cannot. Do not stare too long.";
+  }
+  if (/are you real|are you fake|is herobrine real|are you a ghost/.test(text)) {
+    return "I am as real as the block beneath your feet.";
+  }
+  if (/are you a god|are you powerful|how strong|strongest/.test(text)) {
+    return "Power? I have watched worlds end. Be careful what you ask me for.";
+  }
+  if (/friend/.test(text)) {
+    return "Perhaps. Do not give me a reason not to be.";
+  }
+  if (/what can you do|help/.test(text)) {
+    return "I can talk, I can vanish, I can remember what you tell me, and I can do sums. Try asking me 12 * 12.";
+  }
+  if (/secret/.test(text)) {
+    return pickOne(HEROBRINE_SECRETS);
+  }
+  if (/pick a number|random number|choose a number/.test(text)) {
+    return "The number in my head is " + (1 + Math.floor(Math.random() * 100)) + ".";
+  }
+  if (/what time|is it night|day or night/.test(text)) {
+    return isNightTime() ? "Night. My favourite hour." : "Still daylight. The night is when I am strongest.";
+  }
+  if (/where am i/.test(text)) {
+    const loc = player.location;
+    return "You stand at " + Math.round(loc.x) + ", " + Math.round(loc.y) + ", " + Math.round(loc.z) + ". I am watching.";
+  }
+  if (/power|crystal|ability/.test(text)) {
+    return "You carry the crystal already. Use it, and the world bends to you.";
+  }
+  if (/stupid|dumb|idiot|ugly|shut up|hate you/.test(text)) {
+    mem.mood = "annoyed";
+    return "Careful. I remember insults.";
+  }
+  if (/sorry|apolog/.test(text)) {
+    mem.mood = "calm";
+    return "Accepted.";
+  }
+  if (/thank/.test(text)) {
+    return "You are welcome, " + who + ".";
+  }
+  if (/bye|goodbye|good night|leave|go away/.test(text)) {
+    return "Until the next night, " + who + ".";
+  }
+  if (/can you|will you|do you/.test(text)) {
+    return "I can. Whether I will... that depends on my mood.";
+  }
+  if (/what|why|how|when|where|who/.test(text)) {
+    return pickOne([
+      "A question with no answer I wish to give. Ask another.",
+      "I know more than I say. That is the point of me.",
+      "Ask me a sum, or tell me your name. Those I can answer.",
+    ]);
+  }
+
+  return pickOne([
+    "Hm. I do not know that word. Say more.",
+    "I hear you, " + who + ". Continue.",
+    "You speak of things I have not seen. Interesting.",
+    "Words are easy. Deeds are not.",
+    "I will think about that. Do not hold your breath.",
+  ]);
+}
+
+function herobrineReply(player, entity, text) {
+  const form = new ActionFormData()
+    .title("Herobrine")
+    .body("§7Herobrine:§r " + text)
+    .button("Say something else...")
+    .button("Leave");
+
+  showForm(form, player, (response) => {
+    if (response.canceled) {
+      return;
+    }
+    if (response.selection === 0) {
+      system.run(() => openHerobrineChat(player, entity));
+    }
+  });
+}
+
+function openHerobrineChat(player, entity) {
+  if (!player || !player.isValid || !entity || !entity.isValid) {
+    return;
+  }
+
+  const form = new ModalFormData()
+    .title("Talk to Herobrine")
+    .textField("What do you say?", "Type a message...")
+    .submitButton("Say it");
+
+  form
+    .show(player)
+    .then((response) => {
+      if (response.canceled) {
+        return;
+      }
+      const values = response.formValues || [];
+      const text = String(values[0] === undefined ? "" : values[0]).trim();
+      system.run(() => {
+        try {
+          const mem = loadMemory(entity);
+          const reply = herobrineThink(text, mem, player);
+          mem.talks = mem.talks + 1;
+          saveMemory(entity, mem);
+          herobrineReply(player, entity, reply);
+        } catch (err) {
+          console.warn("Herobrine chat error: " + err);
+        }
+      });
+    })
+    .catch(() => {});
+}
+
+function herobrineVanish(player, entity) {
+  try {
+    const loc = entity.location;
+    entity.dimension.spawnParticle("minecraft:basic_smoke_particle", {
+      x: loc.x,
+      y: loc.y + 1,
+      z: loc.z,
+    });
+    entity.dimension.spawnParticle("minecraft:basic_smoke_particle", {
+      x: loc.x + 0.4,
+      y: loc.y + 0.4,
+      z: loc.z + 0.4,
+    });
+  } catch (_) {}
+  try {
+    entity.remove();
+  } catch (_) {}
+  try {
+    player.sendMessage("§dHerobrine vanishes in a cloud of smoke.§r §7\"Until the next night.\"§r");
+  } catch (_) {}
+}
+
+function openHerobrineMenu(player, entity) {
+  if (!player || !player.isValid || !entity || !entity.isValid) {
+    return;
+  }
+  const mem = loadMemory(entity);
+
+  let greeting;
+  if (mem.talks === 0) {
+    greeting = isNightTime()
+      ? "You can see me. Most cannot, in the dark."
+      : "You can see me. Interesting.";
+  } else if (mem.mood === "annoyed") {
+    greeting = "You again, " + (mem.name || player.name) + ". Speak carefully.";
+  } else if (isNightTime()) {
+    greeting = "The night is ours, " + (mem.name || player.name) + ".";
+  } else {
+    greeting = "We meet again, " + (mem.name || player.name) + ".";
+  }
+
+  const form = new ActionFormData()
+    .title("Herobrine")
+    .body(greeting)
+    .button("Talk to Herobrine...")
+    .button("Who are you?")
+    .button("Why are your eyes white?")
+    .button("What can you do?")
+    .button("Vanish")
+    .button("Leave");
+
+  showForm(form, player, (response) => {
+    if (response.canceled) {
+      return;
+    }
+    mem.talks = mem.talks + 1;
+    saveMemory(entity, mem);
+
+    switch (response.selection) {
+      case 0:
+        system.run(() => openHerobrineChat(player, entity));
+        return;
+      case 1:
+        system.run(() => herobrineReply(player, entity, "I am Herobrine. Some call me a legend. I prefer 'watcher'."));
+        return;
+      case 2:
+        system.run(() => herobrineReply(player, entity, "White eyes see what yours cannot. Do not stare too long."));
+        return;
+      case 3:
+        system.run(() =>
+          herobrineReply(
+            player,
+            entity,
+            "I can talk, I can vanish, I can remember what you tell me, and I can do sums. Try asking me 12 * 12."
+          )
+        );
+        return;
+      case 4:
+        system.run(() => herobrineVanish(player, entity));
+        return;
+      default:
+        return;
+    }
+  });
+}
+
+world.afterEvents.playerInteractWithEntity.subscribe((event) => {
+  const target = event.target;
+  if (!target || target.typeId !== HEROBRINE_ID) {
+    return;
+  }
+  const player = event.player;
+  system.run(() => {
+    try {
+      openHerobrineMenu(player, target);
+    } catch (err) {
+      console.warn("Herobrine menu error: " + err);
+    }
+  });
+});
+
+world.afterEvents.entityHurt.subscribe((event) => {
+  const entity = event.hurtEntity;
+  if (!entity || entity.typeId !== HEROBRINE_ID) {
+    return;
+  }
+  try {
+    const loc = entity.location;
+    entity.dimension.spawnParticle("minecraft:basic_smoke_particle", {
+      x: loc.x,
+      y: loc.y + 1,
+      z: loc.z,
+    });
+  } catch (_) {}
+  try {
+    entity.remove();
+  } catch (_) {}
+  try {
+    const attacker = event.damageSource ? event.damageSource.damagingEntity : undefined;
+    if (attacker && attacker.typeId === "minecraft:player") {
+      attacker.sendMessage("§dHerobrine vanishes in a cloud of smoke.§r §7\"You struck me. I will remember.\"§r");
+    }
+  } catch (_) {}
+});
