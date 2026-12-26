@@ -27,5 +27,5 @@ jobs:
         with:
           tag_name: v1.0.0
           name: God Powers v1.0.0
-          body: Install on iOS: download GodlikePowers.mcpack and open it with Minecraft.
+          body: "Install on iOS: download GodlikePowers.mcpack and open it with Minecraft."
           files: build/GodlikePowers.mcpack
