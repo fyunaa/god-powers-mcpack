@@ -4,14 +4,14 @@
     "name": "God Powers Resources",
     "description": "Icons and models for the God Powers add-on.",
     "uuid": "9a1b2c3d-4e5f-4a6b-8c7d-1e2f3a4b5c60",
-    "version": [1, 2, 0],
+    "version": [1, 2, 1],
     "min_engine_version": [1, 21, 90]
   },
   "modules": [
     {
       "type": "resources",
       "uuid": "d4e5f6a7-8b9c-4d0e-9f1a-2b3c4d5e6f70",
-      "version": [1, 2, 0]
+      "version": [1, 2, 1]
     }
   ]
 }

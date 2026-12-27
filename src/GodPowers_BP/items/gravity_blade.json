@@ -10,7 +10,7 @@
     "components": {
       "minecraft:icon": "godpowers_gravity_blade",
       "minecraft:display_name": {
-        "value": "Gravity Blade"
+        "value": "Negative Knockback"
       },
       "minecraft:max_stack_size": 1,
       "minecraft:hand_equipped": true,
