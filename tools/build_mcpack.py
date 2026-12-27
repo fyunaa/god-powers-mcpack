@@ -177,6 +177,31 @@ def herobrine_texture():
     return png_bytes(width, height, pixels)
 
 
+def blade_icon():
+    size = 16
+    px = blank(size, size)
+    white = (236, 248, 255, 255)
+    cyan = (56, 189, 248, 255)
+    deep = (37, 99, 235, 255)
+    gold = (250, 204, 21, 255)
+    brown = (120, 72, 40, 255)
+    dark = (80, 45, 25, 255)
+
+    px[0][7] = white
+    px[0][8] = cyan
+    for y in range(1, 11):
+        px[y][7] = white
+        px[y][8] = cyan if y < 8 else deep
+    for x in range(4, 12):
+        px[11][x] = gold
+    for y in range(12, 15):
+        px[y][7] = brown
+        px[y][8] = dark
+    px[15][7] = gold
+    px[15][8] = gold
+    return px
+
+
 def pack_icon(size=64):
     pixels = blank(size, size)
     top = (30, 27, 75)
@@ -227,6 +252,7 @@ def main():
         bp_name + "/pack_icon.png": png_bytes(64, 64, pack_icon(64)),
         rp_name + "/pack_icon.png": png_bytes(64, 64, pack_icon(64)),
         rp_name + "/textures/items/power_crystal.png": png_bytes(16, 16, crystal_icon(16)),
+        rp_name + "/textures/items/gravity_blade.png": png_bytes(16, 16, blade_icon()),
         rp_name + "/textures/entity/herobrine.png": herobrine_png,
     }
 

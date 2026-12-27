@@ -290,6 +290,11 @@ system.beforeEvents.startup.subscribe((init) => {
       }
     },
   });
+  init.itemComponentRegistry.registerCustomComponent("godpowers:pull_blade", {
+    onHitEntity: (event) => {
+      pullHitEntity(event);
+    },
+  });
 });
 
 world.afterEvents.playerSpawn.subscribe((event) => {
@@ -748,3 +753,44 @@ world.afterEvents.entityHurt.subscribe((event) => {
     }
   } catch (_) {}
 });
+
+// ---------------------------------------------------------------------------
+// Gravity Blade: hitting something pulls it back toward you
+// ---------------------------------------------------------------------------
+
+function pullHitEntity(event) {
+  try {
+    if (!event || event.hadEffect === false) {
+      return;
+    }
+    const hit = event.hitEntity;
+    const attacker = event.attackingEntity;
+    if (!hit || !attacker || !hit.isValid || !attacker.isValid) {
+      return;
+    }
+
+    const from = hit.location;
+    const to = attacker.location;
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const distance = Math.sqrt(dx * dx + dz * dz);
+    if (distance < 0.05) {
+      return;
+    }
+
+    // Stronger yank from further away, capped so it stays controllable
+    const power = Math.min(2.6, 0.9 + distance * 0.12);
+    const impulse = {
+      x: (dx / distance) * power,
+      y: 0.2,
+      z: (dz / distance) * power,
+    };
+
+    try {
+      hit.clearVelocity();
+    } catch (_) {}
+    try {
+      hit.applyImpulse(impulse);
+    } catch (_) {}
+  } catch (_) {}
+}

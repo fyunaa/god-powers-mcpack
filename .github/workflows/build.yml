@@ -25,7 +25,7 @@ jobs:
       - name: Publish release with .mcaddon
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.0
-          name: God Powers v1.2.0
-          body: "Install on iOS: download GodPowers.mcaddon and open it with Minecraft. New: Herobrine with a spawn egg - tap him to talk."
+          tag_name: v1.3.0
+          name: God Powers v1.3.0
+          body: "Install on iOS: download GodPowers.mcaddon and open it with Minecraft. New: Gravity Blade - hits pull mobs and players toward you."
           files: build/GodPowers.mcaddon

@@ -4,6 +4,9 @@
   "texture_data": {
     "godpowers_power_crystal": {
       "textures": "textures/items/power_crystal"
+    },
+    "godpowers_gravity_blade": {
+      "textures": "textures/items/gravity_blade"
     }
   }
 }
